@@ -314,8 +314,6 @@ fn compiler_routes_all_sign_states_to_reviewed_blank_static_models() {
             .find(|peer| {
                 let peer_selector = peer.model_state.get(ModelStateField::Orientation).unwrap();
                 let same_flags = peer.model_state.get(ModelStateField::Flags) == Some(flags);
-                // Ceiling signs hung from edge chains turn by `facing_direction` and ignore
-                // their sixteen-step state; every other form turns by the sixteen-step state.
                 same_flags
                     && if hanging && attached {
                         peer_selector & 0x0f == rotation && peer_selector >> 4 == (facing + 1) % 6
@@ -362,29 +360,18 @@ fn ceiling_hanging_sign_board_turns_by_facing_direction_when_it_hangs_from_a_blo
     };
     let board_bounds = |quads: &[assets::ModelQuad]| model_bounds(&quads[..6]);
 
-    // The reported state: facing west under a ceiling block with the unused sixteen-step
-    // rotation left at zero. The board must be thin along X, like its selection outline,
-    // and its front face must point west.
-    let (west_template, west_quads) = state(4, 0, MODEL_FLAG_HANGING);
-    assert_eq!(board_bounds(west_quads), ([120, 48, 16], [136, 176, 240]));
-    assert!(
-        west_quads[5]
-            .positions
-            .iter()
-            .all(|position| position[0] == 120)
-    );
-
-    // The unused rotation state must not change the geometry of an edge-chain sign.
-    assert_eq!(state(4, 9, MODEL_FLAG_HANGING).0, west_template);
-
-    // Every horizontal facing places the board and its front face on its own axis.
     for (facing, expected, axis, front) in [
         (2, ([16, 48, 120], [240, 176, 136]), 2, 120),
         (3, ([16, 48, 120], [240, 176, 136]), 2, 136),
         (4, ([120, 48, 16], [136, 176, 240]), 0, 120),
         (5, ([120, 48, 16], [136, 176, 240]), 0, 136),
     ] {
-        let (_, quads) = state(facing, 0, MODEL_FLAG_HANGING);
+        let (template, quads) = state(facing, 0, MODEL_FLAG_HANGING);
+        assert_eq!(
+            state(facing, 9, MODEL_FLAG_HANGING).0,
+            template,
+            "facing {facing} must ignore ground_sign_direction"
+        );
         assert_eq!(board_bounds(quads), expected, "facing {facing}");
         assert!(
             quads[5]
@@ -395,7 +382,6 @@ fn ceiling_hanging_sign_board_turns_by_facing_direction_when_it_hangs_from_a_blo
         );
     }
 
-    // The centred-chain form keeps the sixteen-step rotation and ignores facing_direction.
     let attached_flags = MODEL_FLAG_HANGING | MODEL_FLAG_ATTACHED;
     let (attached_template, _) = state(2, 0, attached_flags);
     assert_eq!(state(4, 0, attached_flags).0, attached_template);
